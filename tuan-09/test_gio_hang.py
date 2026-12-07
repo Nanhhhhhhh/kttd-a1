@@ -235,6 +235,94 @@ class TestManGioHang(unittest.TestCase):
         # Cuộn lại lên đầu giỏ hàng
         self._scroll_cart(direction="up", percent=1.0)
 
+    def test_03_remove_one_item_from_cart_updates_badge_and_list(self) -> None:
+        """TC03: Xóa sản phẩm đầu tiên trong YOUR CART, huy hiệu giảm từ 2 xuống 1."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+        wait.until(EC.visibility_of_element_located((By.XPATH, XPATH_YOUR_CART_HEADER)))
+
+        # Bấm REMOVE cho sản phẩm đầu tiên (Sauce Labs Backpack)
+        remove_buttons = self.driver.find_elements(
+            AppiumBy.ACCESSIBILITY_ID, ACC_REMOVE
+        )
+        self.assertGreaterEqual(len(remove_buttons), 1)
+        remove_buttons[0].click()
+
+        # Chờ huy hiệu giỏ hàng cập nhật xuống "1" và kiểm tra sản phẩm còn lại
+        wait.until(lambda d: self._get_cart_badge_text() == "1")
+        remaining_titles = self._collect_cart_titles()
+        remaining_prices = [
+            el.text.strip()
+            for el in self.driver.find_elements(By.XPATH, XPATH_CART_ITEM_PRICES)
+        ]
+        self.assertNotIn("Sauce Labs Backpack", remaining_titles)
+        self.assertEqual(remaining_titles, ["Sauce Labs Bike Light"])
+        self.assertEqual(remaining_prices, ["$9.99"])
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc03_after_remove_one.png")
+        )
+
+    def test_04_continue_shopping_preserves_cart_and_checkout_navigation(self) -> None:
+        """TC04: Bấm CONTINUE SHOPPING bảo toàn giỏ hàng, sau đó điều hướng sang CHECKOUT."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+
+        # Cuộn tới nút CONTINUE SHOPPING và quay về PRODUCTS
+        self._scroll_to_cart_action(ACC_CONTINUE_SHOPPING)
+        wait.until(
+            EC.element_to_be_clickable(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_CONTINUE_SHOPPING)
+            )
+        ).click()
+        wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+        # Xác nhận số lượng giỏ hàng vẫn giữ nguyên là 1
+        self.assertEqual(self._get_cart_badge_text(), "1")
+
+        # Mở lại giỏ hàng, cuộn tới CHECKOUT và chuyển sang màn thông tin thanh toán
+        self._open_cart()
+        self._scroll_to_cart_action(ACC_CHECKOUT)
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_CHECKOUT))
+        ).click()
+
+        first_name_input = wait.until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_FIRST_NAME)
+            )
+        )
+        self.assertTrue(first_name_input.is_displayed())
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc04_checkout_from_cart.png")
+        )
+
+        # Hủy thanh toán để quay về PRODUCTS
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_CANCEL))
+        ).click()
+        wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+
+    def test_05_remove_last_item_leaves_empty_cart(self) -> None:
+        """TC05 (Ca biên): Xóa sản phẩm cuối cùng trong YOUR CART đưa giỏ hàng về trạng thái rỗng."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+        self._open_cart()
+
+        # Xóa sản phẩm cuối cùng
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_REMOVE))
+        ).click()
+
+        # Chờ đến khi không còn phần tử test-Item và huy hiệu giỏ hàng biến mất
+        wait.until(
+            lambda d: len(d.find_elements(AppiumBy.ACCESSIBILITY_ID, ACC_ITEM)) == 0
+        )
+        self.assertEqual(
+            len(self.driver.find_elements(AppiumBy.ACCESSIBILITY_ID, ACC_REMOVE)), 0
+        )
+        self.assertIsNone(self._get_cart_badge_text())
+        self.driver.save_screenshot(os.path.join(OUTPUT_DIR, "tc05_cart_cleared.png"))
+
 
 if __name__ == "__main__":
     unittest.main()
