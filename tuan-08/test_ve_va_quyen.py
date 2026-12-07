@@ -222,6 +222,102 @@ class TestDrawingVaQuyen(unittest.TestCase):
             "Canvas không thay đổi sau khi bấm nút CLEAR.",
         )
 
+    def test_03_save_drawing_deny_permission_alert(self) -> None:
+        """TC03 (Ca tiêu cực): Vẽ nét, bấm SAVE và từ chối quyền lưu trữ qua switch_to.alert.dismiss()."""
+        self._clear_canvas()
+        canvas = self._get_canvas()
+        before_png = canvas.screenshot_as_png
+        self._draw_z_with_action_builder(canvas)
+        WebDriverWait(self.driver, 8).until(
+            lambda d: self._get_canvas().screenshot_as_png != before_png
+        )
+
+        # Bấm SAVE để kích hoạt hộp thoại xin quyền bộ nhớ Android
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_SAVE))
+        ).click()
+
+        # Chờ hộp thoại quyền xuất hiện và bắt bằng driver.switch_to.alert
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(EC.alert_is_present())
+        permission_alert = self.driver.switch_to.alert
+        alert_text = permission_alert.text
+        self.assertIn("Allow Swag Labs Mobile App", alert_text)
+        self.driver.save_screenshot(os.path.join(OUTPUT_DIR, "tc03_permission_deny.png"))
+
+        # Từ chối quyền (Deny)
+        permission_alert.dismiss()
+
+        # Swag Labs hiển thị hộp thoại thông báo yêu cầu cấp quyền để lưu bản vẽ
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(EC.alert_is_present())
+        denied_notice = self.driver.switch_to.alert
+        self.assertIn("Grant me permission to save the drawing", denied_notice.text)
+        denied_notice.accept()
+
+        # Xác nhận quay lại màn DRAWING an toàn sau khi đóng hộp thoại
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_DRAWING_SCREEN)
+            )
+        )
+
+    def test_04_save_drawing_allow_permission_and_confirm_saved_alert(self) -> None:
+        """TC04: Vẽ nét, bấm SAVE, cấp quyền (accept) và xác nhận hộp thoại lưu thành công."""
+        self._clear_canvas()
+        canvas = self._get_canvas()
+        before_png = canvas.screenshot_as_png
+        self._draw_z_with_action_builder(canvas)
+        WebDriverWait(self.driver, 8).until(
+            lambda d: self._get_canvas().screenshot_as_png != before_png
+        )
+
+        # Bấm SAVE
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_SAVE))
+        ).click()
+
+        # Xử lý tuần tự chuỗi hộp thoại Android (Rationale nếu vừa từ chối ở TC03 -> Cấp quyền -> Lưu thành công)
+        saved_text = ""
+        for _ in range(4):
+            WebDriverWait(self.driver, DEFAULT_WAIT).until(EC.alert_is_present())
+            current_alert = self.driver.switch_to.alert
+            alert_text = current_alert.text
+            if "Drawing saved successfully to gallery" in alert_text:
+                saved_text = alert_text
+                self.driver.save_screenshot(
+                    os.path.join(OUTPUT_DIR, "tc04_save_success_alert.png")
+                )
+                current_alert.accept()
+                break
+            # Đồng ý hộp thoại giải thích quyền (Rationale) hoặc hộp thoại xin quyền hệ thống
+            current_alert.accept()
+
+        self.assertIn("Save drawing", saved_text)
+        self.assertIn("Drawing saved successfully to gallery", saved_text)
+
+        # Xác nhận đã đóng hộp thoại và trở về màn DRAWING
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_DRAWING_SCREEN)
+            )
+        )
+
+    def test_05_save_empty_canvas_no_alert(self) -> None:
+        """TC05 (Ca biên/tiêu cực): Bấm SAVE trên canvas trống không bật hộp thoại lưu."""
+        self._clear_canvas()
+        WebDriverWait(self.driver, DEFAULT_WAIT).until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_SAVE))
+        ).click()
+
+        # Xác nhận không có hộp thoại nào bật lên và switch_to.alert ném NoAlertPresentException
+        with self.assertRaises(TimeoutException):
+            WebDriverWait(self.driver, SHORT_WAIT).until(EC.alert_is_present())
+        with self.assertRaises(NoAlertPresentException):
+            _ = self.driver.switch_to.alert
+
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc05_save_empty_canvas.png")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
