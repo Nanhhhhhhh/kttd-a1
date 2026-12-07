@@ -249,6 +249,102 @@ class TestChiTietSanPham(unittest.TestCase):
             EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_ADD_TO_CART))
         )
 
+    def test_03_back_to_products_via_button_and_device_back(self) -> None:
+        """TC03: Kiểm thử quay lại màn PRODUCTS bằng cả nút BACK TO PRODUCTS và driver.back()."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+
+        # Cách 1: Quay lại bằng nút BACK TO PRODUCTS trên giao diện
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        ).click()
+        back_btn = wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_BACK_TO_PRODUCTS))
+        )
+        back_btn.click()
+        wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+
+        # Cách 2: Mở lại chi tiết và gọi driver.back() (Mục 3.6 History and location)
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        ).click()
+        wait.until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_BACK_TO_PRODUCTS)
+            )
+        )
+        self.driver.back()
+
+        products_container = wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+        self.assertTrue(
+            products_container.is_displayed(),
+            "driver.back() không đưa ứng dụng quay lại màn PRODUCTS.",
+        )
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc03_back_navigation.png")
+        )
+
+    def test_04_stale_element_after_navigation(self) -> None:
+        """TC04: Kiểm chứng StaleElementReferenceException khi màn Chi tiết bị hủy sau driver.back()."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+
+        # Mở màn Chi tiết sản phẩm và giữ tham chiếu tới nút BACK TO PRODUCTS + tiêu đề chi tiết
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        ).click()
+        stale_back_btn = wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_BACK_TO_PRODUCTS))
+        )
+        stale_detail_title = wait.until(
+            EC.visibility_of_element_located(
+                (
+                    AppiumBy.XPATH,
+                    f"//android.view.ViewGroup[@content-desc='{ACC_DESCRIPTION}']/android.widget.TextView[1]",
+                )
+            )
+        )
+        original_name = stale_detail_title.text.strip()
+
+        # Quay lại màn PRODUCTS khiến React Navigation hủy (unmount) toàn bộ cây phần tử màn Chi tiết
+        self.driver.back()
+        wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+
+        # Truy cập lại phần tử đã bị hủy bắt buộc ném StaleElementReferenceException
+        with self.assertRaises(StaleElementReferenceException):
+            _ = stale_detail_title.text
+        with self.assertRaises(StaleElementReferenceException):
+            _ = stale_back_btn.is_displayed()
+
+        # Truy vấn lại (re-locate) phần tử mới trên màn PRODUCTS để chứng minh phục hồi an toàn
+        fresh_title_element = wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        )
+        self.assertEqual(fresh_title_element.text.strip(), original_name)
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc04_stale_element_exception.png")
+        )
+
+    def test_05_nonexistent_product_with_uiautomator_raises_timeout(self) -> None:
+        """TC05 (Ca tiêu cực): Tìm sản phẩm không tồn tại bằng ANDROID_UIAUTOMATOR phải ném TimeoutException."""
+        short_wait = WebDriverWait(self.driver, NEGATIVE_WAIT)
+        with self.assertRaises(TimeoutException):
+            short_wait.until(
+                EC.visibility_of_element_located(
+                    (
+                        AppiumBy.ANDROID_UIAUTOMATOR,
+                        f'new UiSelector().text("{NON_EXISTENT_PRODUCT}")',
+                    )
+                )
+            )
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc05_invalid_product_timeout.png")
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
