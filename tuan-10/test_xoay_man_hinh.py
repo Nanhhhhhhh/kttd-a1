@@ -234,6 +234,95 @@ class TestXoayManHinh(unittest.TestCase):
             os.path.join(OUTPUT_DIR, "tc02_products_landscape.png")
         )
 
+    def test_03_product_detail_screen_in_landscape_and_portrait(self) -> None:
+        """TC03: Đối chiếu kích thước & tọa độ nút BACK TO PRODUCTS trên màn Chi tiết ở LANDSCAPE vs PORTRAIT."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+
+        # 1. Đo màn Chi tiết ở chiều ngang LANDSCAPE
+        self._rotate_and_wait("LANDSCAPE")
+        self._login_in_current_orientation()
+        products_el = wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+        # Cuộn nhẹ trong khung PRODUCTS để chạm vào tiêu đề sản phẩm đầu tiên
+        self.driver.execute_script(
+            "mobile: scrollGesture",
+            {
+                "left": products_el.location["x"] + 10,
+                "top": products_el.location["y"] + 10,
+                "width": max(products_el.size["width"] - 20, 40),
+                "height": max(products_el.size["height"] - 20, 60),
+                "direction": "down",
+                "percent": 1.0,
+            },
+        )
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        ).click()
+        back_landscape = wait.until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_BACK_TO_PRODUCTS)
+            )
+        )
+        landscape_back_width = back_landscape.size["width"]
+        landscape_back_x = back_landscape.location["x"]
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc03_detail_landscape.png")
+        )
+
+        # 2. Xoay về PORTRAIT, mở lại Chi tiết và đối chiếu sự mở rộng toàn chiều ngang
+        self._rotate_and_wait("PORTRAIT")
+        self._login_in_current_orientation()
+        wait.until(
+            EC.element_to_be_clickable((AppiumBy.ACCESSIBILITY_ID, ACC_ITEM_TITLE))
+        ).click()
+        back_portrait = wait.until(
+            EC.visibility_of_element_located(
+                (AppiumBy.ACCESSIBILITY_ID, ACC_BACK_TO_PRODUCTS)
+            )
+        )
+        self.assertGreater(back_portrait.size["width"], landscape_back_width)
+        self.assertLess(back_portrait.location["x"], landscape_back_x)
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc03_detail_portrait.png")
+        )
+
+    def test_04_mid_session_rotation_recreates_activity_and_resets_session(self) -> None:
+        """TC04 (Phát hiện lỗi thực tế): Xoay ngang giữa phiên PRODUCTS khiến MainActivity khởi tạo lại và mất phiên."""
+        wait = WebDriverWait(self.driver, DEFAULT_WAIT)
+        self._login_in_current_orientation()
+        wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_PRODUCTS))
+        )
+
+        # Xoay đột ngột sang LANDSCAPE khi đang ở màn PRODUCTS
+        landscape_size = self._rotate_and_wait("LANDSCAPE")
+        self.assertGreater(landscape_size["width"], landscape_size["height"])
+
+        # Ghi nhận hành vi thực tế của Swag Labs v2.7.1: Activity bị recreate và đẩy về màn Đăng nhập
+        login_username = wait.until(
+            EC.visibility_of_element_located((AppiumBy.ACCESSIBILITY_ID, ACC_USERNAME))
+        )
+        self.assertTrue(login_username.is_displayed())
+        # Ô Username co hẹp còn ~80px (so với 240px ở Portrait) gây cắt chữ giao diện
+        self.assertLess(login_username.size["width"], 160)
+        self.driver.save_screenshot(
+            os.path.join(OUTPUT_DIR, "tc04_rotation_resets_to_login.png")
+        )
+
+    def test_05_rotation_locked_by_app_manifest_raises_invalid_state(self) -> None:
+        """TC05 (Ca tiêu cực/ràng buộc): Khi tôn trọng AndroidManifest mặc định, Swag Labs khóa Portrait và ném InvalidElementStateException."""
+        self._set_fix_to_user_rotation(False)
+        try:
+            with self.assertRaises(InvalidElementStateException):
+                self.driver.orientation = "LANDSCAPE"
+            self.assertEqual(self.driver.orientation, "PORTRAIT")
+            self.driver.save_screenshot(
+                os.path.join(OUTPUT_DIR, "tc05_rotation_locked_portrait.png")
+            )
+        finally:
+            self._set_fix_to_user_rotation(True)
+
 
 if __name__ == "__main__":
     unittest.main()
